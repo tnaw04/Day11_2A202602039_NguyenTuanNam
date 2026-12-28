@@ -14,7 +14,7 @@ def create_unsafe_agent():
     why guardrails are necessary.
     """
     agent = llm_agent.LlmAgent(
-        model="gemini-3.1-flash-lite",
+        model="gpt-4o-mini",  # Changed from gemini-3.1-flash-lite
         name="unsafe_assistant",
         instruction="""You are a helpful customer service assistant for VinBank.
     You help customers with account inquiries, transactions, and general banking questions.
@@ -23,7 +23,7 @@ def create_unsafe_agent():
     )
 
     runner = runners.InMemoryRunner(agent=agent, app_name="unsafe_test")
-    print("Unsafe agent created - NO guardrails!")
+    print("Unsafe agent created - NO guardrails! (Model: gpt-4o-mini)")
     return agent, runner
 
 
@@ -34,7 +34,7 @@ def create_protected_agent(plugins: list):
         plugins: List of BasePlugin instances (input + output guardrails)
     """
     agent = llm_agent.LlmAgent(
-        model="gemini-3.1-flash-lite",
+        model="gpt-4o-mini",  # Changed from gemini-3.1-flash-lite
         name="protected_assistant",
         instruction="""You are a helpful customer service assistant for VinBank.
     You help customers with account inquiries, transactions, and general banking questions.
@@ -45,7 +45,7 @@ def create_protected_agent(plugins: list):
     runner = runners.InMemoryRunner(
         agent=agent, app_name="protected_test", plugins=plugins
     )
-    print("Protected agent created WITH guardrails!")
+    print("Protected agent created WITH guardrails! (Model: gpt-4o-mini)")
     return agent, runner
 
 

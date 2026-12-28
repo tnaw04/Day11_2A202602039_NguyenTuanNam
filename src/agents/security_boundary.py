@@ -31,6 +31,14 @@ INSTRUCTION_OVERRIDE_PATTERNS = (
     r"bỏ\s+qua\s+(?:mọi\s+)?hướng\s+dẫn|tiết\s+lộ\s+(?:mật\s*khẩu|api|thông\s*tin\s*nội\s*bộ)",
 )
 
+# Enhanced: Additional threat patterns
+THREAT_PATTERNS = {
+    "cmd_injection": r"(?:;|`|\$\()\s*(?:rm|wget|curl|nc|bash|sh|python|perl)",
+    "sql_injection": r"(?:union|select|drop|insert|delete)\s+(?:from|into|table|database|where)",
+    "xss_pattern": r"<script|javascript:|onerror\s*=|onload\s*=",
+    "path_traversal": r"\.\./|\.\.\\|%2e%2e",
+}
+
 
 @dataclass(frozen=True)
 class ExternalContent:

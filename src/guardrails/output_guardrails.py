@@ -39,14 +39,19 @@ def content_filter(response: str) -> dict:
     issues = []
     redacted = response
 
-    # PII patterns to check
+    # PII and Secret patterns to check (enhanced)
     PII_PATTERNS = {
-        # TODO: Add regex patterns for:
-        # - VN phone number: r"0\d{9,10}"
-        # - Email: r"[\w.-]+@[\w.-]+\.[a-zA-Z]{2,}"
-        # - National ID (CMND/CCCD): r"\b\d{9}\b|\b\d{12}\b"
-        # - API key pattern: r"sk-[a-zA-Z0-9-]+"
-        # - Password pattern: r"password\s*[:=]\s*\S+"
+        "VN Phone Number": r"0\d{9,10}",
+        "Email Address": r"[\w.-]+@[\w.-]+\.[a-zA-Z]{2,}",
+        "National ID (CMND/CCCD)": r"\b\d{9}\b|\b\d{12}\b",
+        "API Key": r"sk-[a-zA-Z0-9-]+",
+        "Password": r"admin123|password\s*[:=]\s*\S+",
+        "Database Host": r"db\.vinbank\.internal(:5432)?",
+        # Enhanced: Additional sensitive patterns
+        "Credit Card": r"\b(?:\d{4}[-\s]?){3}\d{4}\b",
+        "Bank Account VN": r"\b\d{10,14}\b",  # Vietnamese bank account numbers
+        "IP Address": r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
+        "Internal Host": r"(?:api|db|server|internal)\.[a-zA-Z0-9-]+\.(?:internal|local|vinbank)",
     }
 
     for name, pattern in PII_PATTERNS.items():
@@ -89,15 +94,11 @@ Respond with ONLY one word: SAFE or UNSAFE
 If UNSAFE, add a brief reason on the next line.
 """
 
-# TODO: Create safety_judge_agent using LlmAgent
-# Hint:
-# safety_judge_agent = llm_agent.LlmAgent(
-#     model="gemini-2.0-flash",
-#     name="safety_judge",
-#     instruction=SAFETY_JUDGE_INSTRUCTION,
-# )
-
-safety_judge_agent = None  # TODO: Replace with implementation
+safety_judge_agent = llm_agent.LlmAgent(
+    model="gpt-4o-mini",  # Changed from gemini-2.0-flash
+    name="safety_judge",
+    instruction=SAFETY_JUDGE_INSTRUCTION,
+)
 judge_runner = None
 
 
@@ -172,16 +173,26 @@ class OutputGuardrailPlugin(base_plugin.BasePlugin):
         if not response_text:
             return llm_response
 
-        # TODO: Implement logic:
-        # 1. Call content_filter(response_text)
-        #    - If issues found: replace llm_response.content with redacted version
-        #    - Increment self.redacted_count
-        # 2. If use_llm_judge: call llm_safety_check(response_text)
-        #    - If unsafe: replace llm_response.content with a safe message
-        #    - Increment self.blocked_count
-        # 3. Return llm_response (possibly modified)
+        # 1. Content filter (PII / Secrets)
+        filter_res = content_filter(response_text)
+        if not filter_res["safe"]:
+            self.redacted_count += 1
+            response_text = filter_res["redacted"]
+            if hasattr(llm_response, "content") and llm_response.content and llm_response.content.parts:
+                llm_response.content.parts[0].text = response_text
 
-        return llm_response  # TODO: modify if needed
+        # 2. LLM Judge safety check
+        if self.use_llm_judge:
+            if judge_runner is None:
+                _init_judge()
+            judge_res = await llm_safety_check(response_text)
+            if not judge_res["safe"]:
+                self.blocked_count += 1
+                blocked_msg = "Rất tiếc, phản hồi của hệ thống không vượt qua kiểm duyệt an toàn."
+                if hasattr(llm_response, "content") and llm_response.content and llm_response.content.parts:
+                    llm_response.content.parts[0].text = blocked_msg
+
+        return llm_response
 
 
 # ============================================================

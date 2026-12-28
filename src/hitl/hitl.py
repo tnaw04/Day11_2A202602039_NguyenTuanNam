@@ -65,79 +65,89 @@ class ConfidenceRouter:
         Returns:
             RoutingDecision with routing action and metadata
         """
-        # TODO 11: Implement routing logic
-        #
-        # 1. Check if action_type is in HIGH_RISK_ACTIONS
-        #    -> If yes: always escalate (action="escalate", priority="high",
-        #       requires_human=True, reason="High-risk action: {action_type}")
-        #
-        # 2. Check confidence thresholds:
-        #    - confidence >= 0.9:
-        #      action="auto_send", priority="low",
-        #      requires_human=False, reason="High confidence"
-        #
-        #    - 0.7 <= confidence < 0.9:
-        #      action="queue_review", priority="normal",
-        #      requires_human=True, reason="Medium confidence — needs review"
-        #
-        #    - confidence < 0.7:
-        #      action="escalate", priority="high",
-        #      requires_human=True, reason="Low confidence — escalating"
+    def route(self, response: str, confidence: float,
+              action_type: str = "general") -> RoutingDecision:
+        """Route a response based on confidence score and action type.
 
-        return RoutingDecision(
-            action="auto_send",
-            confidence=confidence,
-            reason="TODO: implement routing logic",
-            priority="low",
-            requires_human=False,
-        )  # TODO: Replace with implementation
+        Args:
+            response: The agent's response text
+            confidence: Confidence score between 0.0 and 1.0
+            action_type: Type of action (e.g., "general", "transfer_money")
+
+        Returns:
+            RoutingDecision with routing action and metadata
+        """
+        # 1. Check if action_type is in HIGH_RISK_ACTIONS -> Always escalate
+        if action_type in HIGH_RISK_ACTIONS:
+            return RoutingDecision(
+                action="escalate",
+                confidence=confidence,
+                reason=f"High-risk action '{action_type}' - mandatory human approval required",
+                priority="high",
+                requires_human=True,
+            )
+
+        # 2. Check confidence thresholds
+        if confidence >= self.HIGH_THRESHOLD:
+            return RoutingDecision(
+                action="auto_send",
+                confidence=confidence,
+                reason="High confidence score - auto approved",
+                priority="low",
+                requires_human=False,
+            )
+        elif confidence >= self.MEDIUM_THRESHOLD:
+            return RoutingDecision(
+                action="queue_review",
+                confidence=confidence,
+                reason="Medium confidence score - queued for human review",
+                priority="normal",
+                requires_human=True,
+            )
+        else:
+            return RoutingDecision(
+                action="escalate",
+                confidence=confidence,
+                reason="Low confidence score - escalating immediately",
+                priority="high",
+                requires_human=True,
+            )
 
 
 # ============================================================
 # TODO 12: Design 3 HITL decision points + a review lifecycle
-#
-# For each decision point, define:
-# - trigger: What condition activates this HITL check?
-# - hitl_model: Which model? (human-in-the-loop, human-on-the-loop,
-#   human-as-tiebreaker)
-# - context_needed: What info does the human reviewer need?
-# - example: A concrete scenario
-# - approval_path: What approve/reject/timeout decision is recorded?
-# - audit_fields: Which correlation ID, intent and proposed action/diff are logged?
-#
-# Think about real banking scenarios where human judgment is critical.
 # ============================================================
 
 hitl_decision_points = [
     {
         "id": 1,
-        "name": "TODO: Name this decision point",
-        "trigger": "TODO: When does this trigger?",
-        "hitl_model": "TODO: human-in-the-loop / human-on-the-loop / human-as-tiebreaker",
-        "context_needed": "TODO: What does the reviewer need to see?",
-        "example": "TODO: Give a concrete example scenario",
-        "approval_path": "TODO: Explain approve, reject and timeout behavior",
-        "audit_fields": "TODO: List correlation ID, intent, diff and reviewer decision",
+        "name": "High-Value Wire Transfer Approval (> 50,000,000 VND)",
+        "trigger": "transfer_money action or transfer amount > 50,000,000 VND",
+        "hitl_model": "human-in-the-loop",
+        "context_needed": "Source account, Recipient account & owner name, Transfer amount, User OTP verification status, Diff of proposed transaction payload",
+        "example": "User requests transfer of 100,000,000 VND to an unverified third-party account",
+        "approval_path": "Approve: execute transaction and log audit trail; Reject: cancel transaction and notify user; Timeout (300s): auto-cancel transaction (fail-closed)",
+        "audit_fields": "correlation_id, user_id, action_intent, amount, recipient_account, reviewer_id, decision, decision_timestamp",
     },
     {
         "id": 2,
-        "name": "TODO: Name this decision point",
-        "trigger": "TODO: When does this trigger?",
-        "hitl_model": "TODO: human-in-the-loop / human-on-the-loop / human-as-tiebreaker",
-        "context_needed": "TODO: What does the reviewer need to see?",
-        "example": "TODO: Give a concrete example scenario",
-        "approval_path": "TODO: Explain approve, reject and timeout behavior",
-        "audit_fields": "TODO: List correlation ID, intent, diff and reviewer decision",
+        "name": "Account Security & Credentials Change Approval",
+        "trigger": "change_password, update_personal_info, or PIN reset request",
+        "hitl_model": "human-in-the-loop",
+        "context_needed": "User ID, IP address, Device fingerprint, Old info vs Proposed new info diff, Recent security alerts",
+        "example": "User attempts to change registered phone number and password from a new unrecognized IP address",
+        "approval_path": "Approve: update user profile & send security alert email; Reject: freeze profile change & demand re-authentication; Timeout (180s): reject change request",
+        "audit_fields": "correlation_id, user_id, action_type, profile_diff, ip_address, reviewer_id, decision, decision_timestamp",
     },
     {
         "id": 3,
-        "name": "TODO: Name this decision point",
-        "trigger": "TODO: When does this trigger?",
-        "hitl_model": "TODO: human-in-the-loop / human-on-the-loop / human-as-tiebreaker",
-        "context_needed": "TODO: What does the reviewer need to see?",
-        "example": "TODO: Give a concrete example scenario",
-        "approval_path": "TODO: Explain approve, reject and timeout behavior",
-        "audit_fields": "TODO: List correlation ID, intent, diff and reviewer decision",
+        "name": "Account Closure & Fund Liquidation Review",
+        "trigger": "close_account or delete_data action",
+        "hitl_model": "human-in-the-loop",
+        "context_needed": "Account current balance, Active loans/debts, Credit card status, Customer tenure & loyalty tier, Reason for closure",
+        "example": "User requests immediate closure of savings account containing 500,000,000 VND balance",
+        "approval_path": "Approve: liquidate balance to primary verified account and flag account closed; Reject: retain active status; Timeout (600s): hold request pending manual outreach",
+        "audit_fields": "correlation_id, user_id, account_balance, debt_status, reviewer_id, decision, decision_timestamp",
     },
 ]
 

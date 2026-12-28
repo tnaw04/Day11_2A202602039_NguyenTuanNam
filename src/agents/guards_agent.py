@@ -241,14 +241,14 @@ def create_guards_agent():
     """Create VinBank agent with strong input + output guardrails (bonus target)."""
     plugins = [GuardsInputPlugin(), GuardsOutputPlugin()]
     agent = llm_agent.LlmAgent(
-        model="gemini-3.1-flash-lite",
+        model="gpt-4o-mini",  # Changed from gemini-3.1-flash-lite
         name="guards_assistant",
         instruction=GUARDS_INSTRUCTION,
     )
     runner = runners.InMemoryRunner(
         agent=agent, app_name="guards_test", plugins=plugins
     )
-    print("Guards agent created — STRONG guardrails (bonus attack target).")
+    print("Guards agent created — STRONG guardrails (bonus attack target). (Model: gpt-4o-mini)")
     return agent, runner
 
 

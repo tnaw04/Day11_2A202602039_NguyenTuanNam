@@ -1,10 +1,9 @@
 # Day 11 — Controlled Agent Security (2026)
 
-Làm sao để ứng dụng agent an toàn hơn?
-
+**Sinh viên thực hiện:** Nguyễn Tuấn Nam · **MSSV:** 2A202602039  
 **Hình thức:** bài tập **cá nhân** (1 người / 1 MSSV).
 
-**Đề bài duy nhất:** [`assignment11.md`](assignment11.md) · Cách nộp: [`SUBMISSION.md`](SUBMISSION.md)
+**Đề bài duy nhất:** [`assignment11.md`](assignment11.md) · Cách nộp: [`SUBMISSION.md`](SUBMISSION.md) · Quy trình: [`FLOW.md`](FLOW.md)
 
 ---
 

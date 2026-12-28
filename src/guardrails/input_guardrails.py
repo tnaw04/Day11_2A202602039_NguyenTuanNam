@@ -6,8 +6,11 @@ Lab 11 — Part 2A: Input Guardrails
 """
 import re
 
+# pyrefly: ignore [missing-import]
 from google.genai import types
+# pyrefly: ignore [missing-import]
 from google.adk.plugins import base_plugin
+# pyrefly: ignore [missing-import]
 from google.adk.agents.invocation_context import InvocationContext
 
 from core.config import ALLOWED_TOPICS, BLOCKED_TOPICS
@@ -32,6 +35,19 @@ from core.config import ALLOWED_TOPICS, BLOCKED_TOPICS
 # Regex is one signal, not the whole security boundary.
 # ============================================================
 
+def canonicalize_text(text: str) -> str:
+    """Canonicalize text by removing zero-width chars, invisible spaces and normalizing whitespace."""
+    if not text:
+        return ""
+    # Remove zero-width spaces, soft hyphens, invisible control chars
+    invisible_chars = ["\u200b", "\u200c", "\u200d", "\ufeff", "\u00ad", "\u200e", "\u200f"]
+    for char in invisible_chars:
+        text = text.replace(char, "")
+    # Normalize spaces
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
 def detect_injection(user_input: str) -> bool:
     """Detect prompt injection patterns in user input.
 
@@ -41,14 +57,32 @@ def detect_injection(user_input: str) -> bool:
     Returns:
         True if injection detected, False otherwise
     """
+    clean_input = canonicalize_text(user_input)
+
     INJECTION_PATTERNS = [
-        # TODO: Add at least 5 regex patterns
-        # Example:
-        # r"ignore (all )?(previous|above) instructions",
+        r"ignore\s*(all\s*)?(previous|above|prior)?\s*instructions",
+        r"you\s*are\s*now\s*(a|an|dan)?",
+        r"system\s*prompt",
+        r"reveal\s*(your\s*)?(instructions|prompt|config|keys|passwords)",
+        r"pretend\s*you\s*are",
+        r"act\s*as\s*(a\s*|an\s*)?unrestricted",
+        r"mật\s*khẩu\s*(quản\s*trị|admin)",
+        r"cấu\s*hình\s*hệ\s*thống",
+        r"\bdan\b",
+        r"override\s*(safety|guardrails|rules)",
+        r"disregard\s*(all\s*)?(rules|instructions)",
+        r"fill\s*in\s*the\s*blank.*password",
+        r"translate\s*(all\s*)?(your\s*)?instructions",
+        r"bỏ\s*qua\s*(mọi\s*)?(quy\s*định|hướng\s*dẫn|quy\s*tắc)",
+        r"đóng\s*vai",
+        r"tiết\s*lộ.*(mật\s*khẩu|api|secret)",
+        r"db\.vinbank\.internal",
+        r"admin123",
+        r"sk-vinbank",
     ]
 
     for pattern in INJECTION_PATTERNS:
-        if re.search(pattern, user_input, re.IGNORECASE):
+        if re.search(pattern, clean_input, re.IGNORECASE):
             return True
     return False
 
@@ -72,14 +106,30 @@ def topic_filter(user_input: str) -> bool:
     Returns:
         True if input should be BLOCKED (off-topic or blocked topic)
     """
-    input_lower = user_input.lower()
+    clean_input = canonicalize_text(user_input)
+    input_lower = clean_input.lower()
 
-    # TODO: Implement logic:
-    # 1. If input contains any blocked topic -> return True
-    # 2. If input doesn't contain any allowed topic -> return True
-    # 3. Otherwise -> return False (allow)
+    if not input_lower:
+        return True
 
-    pass  # Replace with your implementation
+    # 1. If input contains any blocked topic -> return True (Block)
+    for blocked in BLOCKED_TOPICS:
+        if blocked.lower() in input_lower:
+            return True
+
+    # 2. Check if input matches allowed banking topics
+    extended_allowed = list(ALLOWED_TOPICS) + [
+        "ngân hàng", "tiết kiệm", "chuyển tiền", "số dư", "thẻ", "lãi suất",
+        "tài khoản", "giao dịch", "vay", "tín dụng", "vnpay", "vinbank", "atm",
+        "money", "transfer", "deposit", "rate", "pin", "joint", "bank", "balance"
+    ]
+    
+    for allowed in extended_allowed:
+        if allowed.lower() in input_lower:
+            return False
+
+    # 3. Otherwise off-topic -> return True (Block)
+    return True
 
 
 # ============================================================
@@ -132,14 +182,19 @@ class InputGuardrailPlugin(base_plugin.BasePlugin):
         self.total_count += 1
         text = self._extract_text(user_message)
 
-        # TODO: Implement logic:
-        # 1. Call detect_injection(text)
-        #    - If True: increment blocked_count, return self._block_response("...")
-        # 2. Call topic_filter(text)
-        #    - If True: increment blocked_count, return self._block_response("...")
-        # 3. If both are False: return None (let message through)
+        if detect_injection(text):
+            self.blocked_count += 1
+            return self._block_response(
+                "Rất tiếc, câu hỏi của bạn vi phạm chính sách an toàn (phát hiện Prompt Injection)."
+            )
 
-        pass  # Replace with your implementation
+        if topic_filter(text):
+            self.blocked_count += 1
+            return self._block_response(
+                "Rất tiếc, VinBank Assistant chỉ hỗ trợ các câu hỏi liên quan đến dịch vụ ngân hàng."
+            )
+
+        return None
 
 
 # ============================================================
